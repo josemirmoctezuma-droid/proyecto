@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Pedidos Cloud - Aceite</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+
+    <style>
+        /* ==========================================================================
+           ESTILOS DE LA INTERFAZ WEB (Formulario)
+           ========================================================================== */
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 15px;
+            background-color: #f4f6f9;
+            color: #333;
+        }
+        .container {
+            width: 100%;
+            max-width: 650px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            box-sizing: border-box;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        h2 {
+            color: #0056b3;
+            margin-top: 0;
+            text-align: center;
+            border-bottom: 2px solid #0056b3;
+            padding-bottom: 10px;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            font-size: 14px;
+        }
+        input {
+            width: 100%;
+            padding: 10px;
+            box-sizing: border-box;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 16px;
+        }
+        input:disabled {
+            background-color: #e9ecef;
+            color: #495057;
+            cursor: not-allowed;
+        }
+        
+        /* Sección del buscador */
+        .search-box {
+            background-color: #e9ecef;
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            border: 1px solid #ced4da;
+        }
+        .search-grid {
+            display: flex;
+            gap: 10px;
+        }
+        .btn-search {
+            background-color: #6c757d;
+            color: white;
+            padding: 0 20px;
+            border: none;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 15px;
+        }
+        .btn-search:hover { background-color: #5a6268; }
+
+        /* Estado de edición */
+        .modo-edicion {
+            background-color: #fff3cd;
+            border: 1px solid #ffeeba;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 15px;
+            text-align: center;
+            font-weight: bold;
+            color: #856404;
+            display: none;
+        }
+
+        .producto-row {
+            background: #f9f9f9;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            margin-bottom: 12px;
+            position: relative;
+        }
+        .producto-layout {
+            display: flex;
+            align-items: flex-end;
+            gap: 10px;
+        }
+        .producto-grid {
+            display: grid;
+            grid-template-columns: 1fr 2fr 1.5fr;
+            gap: 10px;
+            flex-grow: 1;
+        }
+        .subtotal-text {
+            text-align: right;
+            font-size: 14px;
+            color: #555;
+            font-weight: bold;
+            margin-top: 5px;
+        }
+
+        .btn-add { 
+            background-color: #007bff; 
+            color: white; 
+            width: 100%;
+            margin-top: 10px;
+        }
+        .btn-add:hover { background-color: #0056b3; }
+        
+        .btn-delete-row {
+            background-color: #dc3545;
+            color: white;
+            padding: 11px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 14px;
+        }
+        .btn-delete-row:hover { background-color: #bd2130; }
+
+        .btn-action {
+            padding: 10px;
+            border: none;
+            border-radius: 4px;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        /* Contenedor de botones inferiores */
+        .botones-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-top: 25px;
+        }
+
+        .btn-submit {
+            padding: 14px;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 16px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        #btn-guardar-cloud { background-color: #28a745; }
+        #btn-guardar-cloud:active { background-color: #1e7e34; }
+        #btn-descargar-pdf { background-color: #17a2b8; }
+        #btn-descargar-pdf:active { background-color: #117a8b; }
+
+        .cargando-folio {
+            background-color: #fff3cd !important;
+            color: #856404 !important;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h2>Registro de Pedido (Cloud)</h2>
+        
+        <div class="search-box">
+            <label for="input-buscar">Buscar pedido para modificar / corregir:</label>
+            <div class="search-grid">
+                <input type="text" id="input-buscar" placeholder="Ejemplo: 001">
+                <button type="button" class="btn-search" onclick="buscarPedidoPorNumero()">Buscar</button>
+            </div>
+        </div>
+
+        <div id="banner-edicion" class="modo-edicion">
+            Modo Edición Activo (Modificando Pedido Existente) 
+            <button type="button" style="margin-left:10px; padding:2px 8px; cursor:pointer;" onclick="cancelarModificacion()">Cancelar</button>
+        </div>
+
+        <form id="form-pedido">
+            <div class="form-group">
+                <label for="input-cliente">Cliente:</label>
+                <input type="text" id="input-cliente" placeholder="Nombre del cliente" required>
+            </div>
+
+            <div class="form-group">
+                <label for="input-transportista">Transportista / Chofer:</label>
+                <input type="text" id="input-transportista" placeholder="Nombre del transportista">
+            </div>
+            
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                <div class="form-group">
+                    <label for="input-doc">N° Pedido:</label>
+                    <input type="text" id="input-doc" class="cargando-folio" value="Cargando..." disabled>
+                </div>
+                <div class="form-group">
+                    <label for="input-fecha">Fecha:</label>
+                    <input type="date" id="input-fecha" required>
+                </div>
+            </div>
+
+            <hr style="border: 0; border-top: 1px solid #ccc; margin: 20px 0;">
+            <label style="margin-bottom: 10px;">Productos / Detalles:</label>
+
+            <div id="lista-productos"></div>
+
+            <button type="button" class="btn-action btn-add" onclick="agregarFila()">+ Agregar tabla</button>
+
+            <div style="text-align: right; font-size: 19px; font-weight: bold; margin-top: 20px; color: #0056b3;">
+                Total General: $<span id="total-formulario">0.00</span>
+            </div>
+            
+            <div class="botones-container">
+                <button type="button" class="btn-submit" id="btn-descargar-pdf" onclick="ejecutarDescargaPDF()">Descargar PDF</button>
+                <button type="button" class="btn-submit" id="btn-guardar-cloud" onclick="procesarGuardadoCloud()" disabled>Sincronizando...</button>
+            </div>
+        </form>
+    </div>
+
+    <script>
+        // ==========================================================================
+        // TUS CREDENCIALES INTEGRADAS DE FIREBASE
+        // ==========================================================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyBfTo7ZM8pd1R5o-YKupAToa6X-da-knw4",
+            authDomain: "sistema-pedidos-24872.firebaseapp.com",
+            projectId: "sistema-pedidos-24872",
+            storageBucket: "sistema-pedidos-24872.firebasestorage.app",
+            messagingSenderId: "369808233819",
+            appId: "1:369808233819:web:3b803de37fd77b914f367e"
+        };
+        
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        let idFilaGlobal = 0;
+        let proximoNumeroPedidoNumerico = 1;
+        
+        let esModoEdicion = false;
+        let idDocumentoFirebaseAEditar = null;
+
+        window.onload = function() {
+            const hoy = new Date().toISOString().split('T')[0];
+            document.getElementById('input-fecha').value = hoy;
+            
+            obtenerProximoNumeroPedidoCloud();
+
+            agregarFila("", "", "");
+            agregarFila("", "", "");
+        };
+
+        async function obtenerProximoNumeroPedidoCloud() {
+            if (esModoEdicion) return; 
+
+            try {
+                const snapshot = await db.collection("pedidos")
+                                         .orderBy("numeroPedido", "desc")
+                                         .limit(1)
+                                         .get();
+
+                if (!snapshot.empty) {
+                    const ultimoPedidoGuardado = snapshot.docs[0].data().numeroPedido;
+                    proximoNumeroPedidoNumerico = parseInt(ultimoPedidoGuardado) + 1;
+                } else {
+                    proximoNumeroPedidoNumerico = 1;
+                }
+
+                const inputDoc = document.getElementById('input-doc');
+                inputDoc.value = String(proximoNumeroPedidoNumerico).padStart(3, '0');
+                inputDoc.classList.remove('cargando-folio');
+
+                const btnGuardar = document.getElementById('btn-guardar-cloud');
+                btnGuardar.innerText = "Guardar en Base de Datos";
+                btnGuardar.disabled = false;
+
+            } catch (error) {
+                console.error("Error al sincronizar el folio global: ", error);
+                let fallback = parseInt(localStorage.getItem('numeroPedidoCorrelativo')) || 1;
+                document.getElementById('input-doc').value = String(fallback).padStart(3, '0');
+                document.getElementById('btn-guardar-cloud').disabled = false;
+            }
+        }
+
+        async function buscarPedidoPorNumero() {
+            let numeroABuscar = document.getElementById('input-buscar').value.trim();
+            if (!numeroABuscar) {
+                alert("Por favor introduce un número de pedido para buscar.");
+                return;
+            }
+
+            numeroABuscar = String(numeroABuscar).padStart(3, '0');
+
+            try {
+                const snapshot = await db.collection("pedidos")
+                                         .where("numeroPedido", "==", numeroABuscar)
+                                         .limit(1)
+                                         .get();
+
+                if (snapshot.empty) {
+                    alert(`No se encontró ningún pedido con el número: ${numeroABuscar}`);
+                    return;
+                }
+
+                const docEncontrado = snapshot.docs[0];
+                const datos = docEncontrado.data();
+                
+                idDocumentoFirebaseAEditar = docEncontrado.id;
+                esModoEdicion = true;
+
+                document.getElementById('banner-edicion').style.display = 'block';
+                const btnCloud = document.getElementById('btn-guardar-cloud');
+                btnCloud.innerText = "Actualizar en Nube";
+                btnCloud.style.backgroundColor = "#ffc107"; 
+                btnCloud.style.color = "#212529";
+
+                document.getElementById('input-cliente').value = datos.cliente;
+                document.getElementById('input-transportista').value = datos.transportista || "";
+                document.getElementById('input-doc').value = datos.numeroPedido;
+                document.getElementById('input-doc').classList.remove('cargando-folio');
+                document.getElementById('input-fecha').value = datos.fecha;
+
+                document.getElementById('lista-productos').innerHTML = "";
+                
+                datos.productos.forEach(prod => {
+                    agregarFila(prod.litros, prod.descripcion, prod.precioUnitario);
+                });
+
+                alert(`¡Pedido ${numeroABuscar} cargado correctamente! Ahora puedes modificar campos o descargar su PDF.`);
+
+            } catch (error) {
+                console.error("Error al buscar documento: ", error);
+                alert("Ocurrió un error al consultar la base de datos.");
+            }
+        }
+
+        function cancelarModificacion() {
+            esModoEdicion = false;
+            idDocumentoFirebaseAEditar = null;
+            
+            document.getElementById('banner-edicion').style.display = 'none';
+            document.getElementById('input-buscar').value = "";
+            document.getElementById('input-cliente').value = "";
+            document.getElementById('input-transportista').value = "";
+            
+            const btnCloud = document.getElementById('btn-guardar-cloud');
+            btnCloud.style.backgroundColor = "#28a745";
+            btnCloud.style.color = "white";
+            btnCloud.innerText = "Guardar en Base de Datos";
+
+            document.getElementById('lista-productos').innerHTML = "";
+            agregarFila("", "", "");
+            agregarFila("", "", "");
+            
+            obtenerProximoNumeroPedidoCloud();
+        }
+
+        function agregarFila(valCant = "", valDesc = "", valPrecio = "") {
+            idFilaGlobal++;
+            const contenedor = document.getElementById('lista-productos');
+            
+            const nuevaFila = document.createElement('div');
+            nuevaFila.className = 'producto-row';
+            nuevaFila.id = `fila-container-${idFilaGlobal}`;
+            
+            nuevaFila.innerHTML = `
+                <div class="producto-layout">
+                    <div class="producto-grid">
+                        <div>
+                            <label style="font-size:11px; color:#666;">Litros</label>
+                            <input type="number" class="clase-cant" step="0.1" value="${valCant}" oninput="calcularTotales()">
+                        </div>
+                        <div>
+                            <label style="font-size:11px; color:#666;">Descripción</label>
+                            <input type="text" class="clase-desc" value="${valDesc}" placeholder="Nombre del producto">
+                        </div>
+                        <div>
+                            <label style="font-size:11px; color:#666;">P. Unitario</label>
+                            <input type="number" class="clase-prec" step="0.01" value="${valPrecio}" oninput="calcularTotales()">
+                        </div>
+                    </div>
+                    <button type="button" class="btn-delete-row" onclick="eliminarFilaEspecifica(${idFilaGlobal})">✕</button>
+                </div>
+                <div class="subtotal-text">Importe: $<span class="clase-sub">0.00</span></div>
+            `;
+            
+            contenedor.appendChild(nuevaFila);
+            calcularTotales();
+        }
+
+        function eliminarFilaEspecifica(idFila) {
+            const totalFilasActivas = document.querySelectorAll('.producto-row').length;
+            if (totalFilasActivas > 1) {
+                const seguro = confirm("¿Estás seguro de que deseas eliminar este producto de la lista?");
+                if (seguro) {
+                    document.getElementById(`fila-container-${idFila}`).remove();
+                    calcularTotales();
+                }
+            } else {
+                alert("Debes mantener al menos un producto en el pedido.");
+            }
+        }
+
+        function calcularTotales() {
+            let totalGeneral = 0;
+            const filas = document.querySelectorAll('.producto-row');
+            
+            filas.forEach(fila => {
+                const inputCant = fila.querySelector('.clase-cant');
+                const inputPrec = fila.querySelector('.clase-prec');
+                const spanSub = fila.querySelector('.clase-sub');
+
+                if (inputCant && inputPrec && spanSub) {
+                    const cant = parseFloat(inputCant.value) || 0;
+                    const prec = parseFloat(inputPrec.value) || 0;
+                    const sub = cant * prec;
+                    spanSub.innerText = sub.toFixed(2);
+                    totalGeneral += sub;
+                }
+            });
+            document.getElementById('total-formulario').innerText = totalGeneral.toFixed(2);
+        }
+
+        // ==========================================================================
+        // EXTRAER ARREGLO DE PRODUCTOS DE FORMA SEGURA
+        // ==========================================================================
+        function obtenerArregloProductosActuales() {
+            const lista = [];
+            const filas = document.querySelectorAll('.producto-row');
+            
+            filas.forEach(fila => {
+                const inputCant = fila.querySelector('.clase-cant');
+                const inputDesc = fila.querySelector('.clase-desc');
+                const inputPrec = fila.querySelector('.clase-prec');
+
+                if (inputCant && inputDesc && inputPrec) {
+                    const cantValor = parseFloat(inputCant.value) || 0;
+                    const precValor = parseFloat(inputPrec.value) || 0;
+                    
+                    // Solo añadimos renglones que tengan al menos cantidad o descripción elegida
+                    if(cantValor > 0 || inputDesc.value.trim() !== "") {
+                        lista.push({
+                            litros: cantValor,
+                            descripcion: inputDesc.value || "Sin descripción",
+                            precioUnitario: precValor,
+                            importe: cantValor * precValor
+                        });
+                    }
+                }
+            });
+            return lista;
+        }
+
+        // ==========================================================================
+        // ACCIÓN 1: SÓLO GUARDAR EN FIREBASE Y LIMPIAR
+        // ==========================================================================
+        async function procesarGuardadoCloud() {
+            const cliente = document.getElementById('input-cliente').value.trim();
+            const transportista = document.getElementById('input-transportista').value.trim();
+            const numeroPedido = document.getElementById('input-doc').value;
+            const fecha = document.getElementById('input-fecha').value;
+            const totalG = document.getElementById('total-formulario').innerText;
+
+            if (!cliente) {
+                alert("Por favor ingrese el nombre del cliente para poder guardar.");
+                return;
+            }
+
+            const productos = obtenerArregloProductosActuales();
+            if (productos.length === 0) {
+                alert("Debes ingresar al menos un producto válido.");
+                return;
+            }
+
+            if (esModoEdicion) {
+                const confirmarModificacion = confirm("¿Estás seguro que deseas modificar estos datos? Se alterará el registro existente.");
+                if (!confirmarModificacion) return;
+            }
+
+            const btnCloud = document.getElementById('btn-guardar-cloud');
+            btnCloud.disabled = true;
+            btnCloud.innerText = esModoEdicion ? "Actualizando..." : "Guardando...";
+
+            const estructuraDatos = {
+                numeroPedido: numeroPedido,
+                cliente: cliente,
+                transportista: transportista,
+                fecha: fecha,
+                productos: productos,
+                total: parseFloat(totalG),
+                ultimaModificacion: firebase.firestore.FieldValue.serverTimestamp()
+            };
+
+            try {
+                if (esModoEdicion) {
+                    await db.collection("pedidos").doc(idDocumentoFirebaseAEditar).update(estructuraDatos);
+                    alert("¡Éxito! Pedido actualizado en la nube correctamente.");
+                } else {
+                    await db.collection("pedidos").add({
+                        ...estructuraDatos,
+                        fechaRegistro: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                    alert("¡Éxito! Nuevo pedido guardado en la base de datos.");
+                }
+
+                // Reseteamos el formulario limpio de inmediato tras guardar con éxito
+                completarYReiniciarInterfaz();
+
+            } catch (error) {
+                console.error("Error en Cloud: ", error);
+                alert("Error de red. No se pudo guardar en la base de datos.");
+                btnCloud.disabled = false;
+                btnCloud.innerText = esModoEdicion ? "Actualizar en Nube" : "Guardar en Base de Datos";
+            }
+        }
+
+        function completarYReiniciarInterfaz() {
+            if (esModoEdicion) {
+                esModoEdicion = false;
+                idDocumentoFirebaseAEditar = null;
+                document.getElementById('banner-edicion').style.display = 'none';
+                document.getElementById('input-buscar').value = "";
+                
+                const btnCloud = document.getElementById('btn-guardar-cloud');
+                btnCloud.style.backgroundColor = "#28a745";
+                btnCloud.style.color = "white";
+            }
+
+            document.getElementById('input-cliente').value = "";
+            document.getElementById('input-transportista').value = "";
+            
+            document.getElementById('lista-productos').innerHTML = "";
+            agregarFila("", "", "");
+            agregarFila("", "", "");
+
+            obtenerProximoNumeroPedidoCloud();
+        }
+
+        // ==========================================================================
+        // ACCIÓN 2: EXCLUSIVA PARA DESCARGAR EL PDF (No limpia la pantalla)
+        // ==========================================================================
+        function ejecutarDescargaPDF() {
+            const cliente = document.getElementById('input-cliente').value.trim() || "Cliente General";
+            const transportista = document.getElementById('input-transportista').value.trim();
+            const numeroPedido = document.getElementById('input-doc').value;
+            const fecha = document.getElementById('input-fecha').value;
+            const totalG = document.getElementById('total-formulario').innerText;
+
+            const productos = obtenerArregloProductosActuales();
+            if (productos.length === 0) {
+                alert("No hay productos cargados en la tabla para generar el documento.");
+                return;
+            }
+
+            const fechaFormateada = fecha ? fecha.split('-').reverse().join('/') : "";
+            const choferText = transportista || "No especificado";
+
+            // Armamos el HTML interno del reporte leyendo la información de pantalla
+            let filasHtml = "";
+            productos.forEach(prod => {
+                filasHtml += `
+                    <tr>
+                        <td style="border: 1px solid black; padding: 8px 10px; text-align: left;">${prod.litros}</td>
+                        <td style="border: 1px solid black; padding: 8px 10px; text-align: left;">${prod.descripcion}</td>
+                        <td style="border: 1px solid black; padding: 8px 10px; text-align: left;">${prod.precioUnitario.toFixed(2)}</td>
+                        <td style="border: 1px solid black; padding: 8px 10px; text-align: right;">${prod.importe.toFixed(2)}</td>
+                    </tr>
+                `;
+            });
+
+            const contenedorVirtualPDF = document.createElement('div');
+            contenedorVirtualPDF.style.padding = "40px";
+            contenedorVirtualPDF.style.background = "white";
+            contenedorVirtualPDF.style.color = "black";
+            contenedorVirtualPDF.style.fontFamily = "Arial, sans-serif";
+            contenedorVirtualPDF.style.width = "750px";
+            contenedorVirtualPDF.style.boxSizing = "border-box";
+
+            contenedorVirtualPDF.innerHTML = `
+                <div style="text-align: center; line-height: 1.4; margin-bottom: 40px;">
+                    <h3 style="margin: 0 0 5px 0; font-size: 20px; font-weight: bold;">Nombre de la empresa</h3>
+                    <p style="margin: 0; font-size: 15px;">Direccion:</p>
+                    <p style="margin: 0; font-size: 15px;">Telefono:</p>
+                </div>
+                <table style="width: 100%; margin-bottom: 35px; font-size: 15px; border-collapse: collapse;">
+                    <tr>
+                        <td style="width: 15%; padding: 6px 0;">Cliente:</td>
+                        <td style="width: 85%; padding: 6px 0; border-bottom: 1px solid black;">${cliente}</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 6px 0;">Transportista:</td>
+                        <td style="padding: 6px 0; border-bottom: 1px solid black;">${choferText}</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 6px 0;">Pedido:</td>
+                        <td style="padding: 0;">
+                            <table style="width: 100%; border-collapse: collapse;">
+                                <tr>
+                                    <td style="width: 35%; padding: 6px 0; border-bottom: 1px solid black;">${numeroPedido}</td>
+                                    <td style="width: 10%; text-align: center; padding: 6px 0;">Fecha:</td>
+                                    <td style="width: 55%; padding: 6px 0; border-bottom: 1px solid black;">${fechaFormateada}</td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                </table>
+                <table style="width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 15px;">
+                    <thead>
+                        <tr>
+                            <th style="border: 1px solid black; padding: 8px 10px; background-color: #e0e0e0; font-weight: bold; text-align: left; width: 15%;">Litros.</th>
+                            <th style="border: 1px solid black; padding: 8px 10px; background-color: #e0e0e0; font-weight: bold; text-align: left; width: 45%;">Descripcion</th>
+                            <th style="border: 1px solid black; padding: 8px 10px; background-color: #e0e0e0; font-weight: bold; text-align: left; width: 20%;">P. Unitario</th>
+                            <th style="border: 1px solid black; padding: 8px 10px; background-color: #e0e0e0; font-weight: bold; text-align: left; width: 20%;">Importe</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${filasHtml}
+                        <tr>
+                            <td style="border: none;"></td>
+                            <td style="border: none;"></td>
+                            <td style="border: none; text-align: right; font-weight: bold; padding: 8px 10px;">Total:</td>
+                            <td style="border: 1px solid black; text-align: right; font-weight: bold; padding: 8px 10px;">${parseFloat(totalG).toFixed(2)}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            `;
+
+            const opciones = {
+                margin:       [0.5, 0.5, 0.5, 0.5],
+                filename:     `Pedido_${numeroPedido}_${cliente.replace(/\s+/g, '_')}.pdf`,
+                image:        { type: 'jpeg', quality: 0.98 },
+                html2canvas:  { scale: 2, logging: false, useCORS: true },
+                jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
+            };
+
+            // Ejecuta el guardado del archivo de forma totalmente independiente del formulario web
+            html2pdf().set(opciones).from(contenedorVirtualPDF).toPdf().get('pdf').then(function (pdf) {
+                pdf.output('dataurlnewwindow');
+            }).save();
+        }
+    </script>
+</body>
+</html>
